@@ -65,9 +65,10 @@ export function parseStrings(text: string): { strings: Record<string, Strings>; 
   return { strings, incomplete };
 }
 
-export function appStoreUrl(lang: string): string {
+/** Посилання з кампанією для App Store Connect → Analytics → Campaigns: `printable-<мова>` або своя назва. */
+export function appStoreUrl(lang: string, campaign = `printable-${lang}`): string {
   const pt = PROVIDER_TOKEN ? `pt=${PROVIDER_TOKEN}&` : '';
-  return `https://apps.apple.com/app/apple-store/id${APP_ID}?${pt}ct=printable-${lang}&mt=8`;
+  return `https://apps.apple.com/app/apple-store/id${APP_ID}?${pt}ct=${campaign}&mt=8`;
 }
 
 export const pdfName = (lang: string) => `fox-bunny-cards-${lang}.pdf`;
@@ -533,13 +534,83 @@ ${items}
 `;
 }
 
+/**
+ * Головна сторінка сайту (`/alias-content/`): маскоти, по картці на кожну мову з посиланням на роздруківки,
+ * App Store і підтримка. Усі тексти — з `printable/strings.csv`, нових рядків не потребує.
+ * Сторінка багатомовна, тому `lang="en"` і hreflang x-default.
+ */
+export function homeHtml(all: Record<string, Strings>, opts: { badge: boolean }): string {
+  const e = escapeHtml;
+  const en = all.en ?? Object.values(all)[0];
+  const langs = Object.keys(all);
+  const hreflang = langs.map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}printable/${l}/">`).join('\n');
+  const cards = Object.entries(all)
+    .map(([l, t]) => `<li lang="${l}"><a href="printable/${l}/" hreflang="${l}"><span class="lang">${e(t.languageName)}</span><strong>${e(t.pageTitle)}</strong><span class="sub">${e(t.subtitle)}</span></a></li>`)
+    .join('\n');
+  const store = opts.badge
+    ? `<a class="badge" href="${e(appStoreUrl('en', 'site-home'))}"><img src="printable/en/app-store.svg" alt="${e(en.appStore)}" height="54"></a>`
+    : `<a class="store" href="${e(appStoreUrl('en', 'site-home'))}">${e(en.appStore)}</a>`;
+  const mascot = (body: string, label: string) => `<svg viewBox="0 0 120 120" width="96" height="96" role="img" aria-label="${label}">${body}</svg>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox &amp; Bunny — ${e(en.pageTitle)}</title>
+<meta name="description" content="${e(en.pageDescription)}">
+<link rel="canonical" href="${SITE}">
+${hreflang}
+<link rel="alternate" hreflang="x-default" href="${SITE}">
+<meta property="og:title" content="Fox &amp; Bunny — ${e(en.pageTitle)}">
+<meta property="og:description" content="${e(en.pageDescription)}">
+<meta property="og:image" content="${SITE}printable/en/preview.jpg">
+<meta property="og:url" content="${SITE}">
+<meta property="og:type" content="website">
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 42rem; margin: 0 auto; padding: 2rem 1rem 4rem; font: 1rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .mascots { display: flex; justify-content: center; gap: .5rem; }
+  h1 { font-size: 2.2rem; line-height: 1.2; margin: 1rem 0 0; text-align: center; }
+  .lead { font-size: 1.1rem; margin: .75rem auto 0; text-align: center; max-width: 34rem; }
+  ul { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .75rem; }
+  li a { display: flex; flex-direction: column; gap: .2rem; height: 100%; box-sizing: border-box; padding: 1rem 1.1rem; border: 1px solid #EADFCB; border-radius: 14px; color: inherit; text-decoration: none; }
+  li a:hover, li a:focus-visible { border-color: #FFC43D; box-shadow: 0 4px 0 #D99A12; }
+  .lang { font-size: .85rem; opacity: .75; }
+  li strong { line-height: 1.3; }
+  .sub { font-size: .85rem; opacity: .75; }
+  .app { margin-top: 3rem; text-align: center; }
+  .store { display: inline-block; margin-top: 1rem; padding: .8rem 1.4rem; border-radius: 12px; background: #1E1B2E; color: #fff; text-decoration: none; font-weight: 700; }
+  .badge { display: inline-block; margin-top: 1rem; }
+  hr { margin: 3rem 0 1.5rem; border: none; border-top: 1px solid currentColor; opacity: .2; }
+  footer { font-size: .9rem; opacity: .8; }
+</style>
+</head>
+<body>
+<div class="mascots">${mascot(FOX, 'Fox')}${mascot(BUNNY, 'Bunny')}</div>
+<h1>Fox &amp; Bunny</h1>
+<p class="lead">${e(en.pageDescription)}</p>
+<ul>
+${cards}
+</ul>
+<section class="app">
+<h2>${e(en.ctaTitle)}</h2>
+<p>${e(en.ctaText)}</p>
+${store}
+</section>
+<hr>
+<footer>Fox &amp; Bunny · <a href="support/">${e(en.support)}</a> · <a href="privacy/">${e(en.privacy)}</a></footer>
+</body>
+</html>
+`;
+}
+
 export function sitemap(langs: readonly string[]): string {
-  const urls = [`${SITE}printable/`, ...langs.map((l) => `${SITE}printable/${l}/`)].map((u) => `  <url><loc>${u}</loc></url>`).join('\n');
+  const urls = [SITE, `${SITE}printable/`, ...langs.map((l) => `${SITE}printable/${l}/`)].map((u) => `  <url><loc>${u}</loc></url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
 /**
- * Пише `printable/` і `sitemap.xml` у `out`. Мови — опубліковані мови карток, для яких заповнені всі рядки
+ * Пише `printable/`, головну `index.html` і `sitemap.xml` у `out`. Мови — опубліковані мови карток, для яких заповнені всі рядки
  * `printable/strings.csv`; решта пропускається з попередженням, збірка не падає.
  */
 export async function writePrintables(cards: readonly SourceCard[], locales: readonly string[], out: string): Promise<string[]> {
@@ -564,6 +635,7 @@ export async function writePrintables(cards: readonly SourceCard[], locales: rea
     console.log(`  printable/${lang}: ${(pdf.length / 1024 / 1024).toFixed(1)} МБ`);
   }
   await writeFile(join(out, 'printable', 'index.html'), indexHtml(published));
+  await writeFile(join(out, 'index.html'), homeHtml(published, { badge: existsSync(join('printable', 'badges', 'en.svg')) }));
   await writeFile(join(out, 'sitemap.xml'), sitemap(langs));
   return langs;
 }

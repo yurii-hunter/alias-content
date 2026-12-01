@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { PDFDocument, PDFName, PDFDict, PDFString } from 'pdf-lib';
 
 import { parseSheet } from './csv.ts';
-import { STRING_KEYS, appStoreUrl, balance, buildPdf, cardPages, pageHtml, parseStrings, pdfName, sitemap, wrap } from './printable.ts';
+import { STRING_KEYS, appStoreUrl, balance, buildPdf, cardPages, homeHtml, pageHtml, parseStrings, pdfName, sitemap, wrap } from './printable.ts';
 import type { SourceCard } from './types.ts';
 
 const width = (s: string) => s.length * 10;
@@ -83,5 +83,22 @@ describe('printable', () => {
     const xml = sitemap(['uk', 'en']);
     assert.ok(xml.includes('<loc>https://yurii-hunter.github.io/alias-content/printable/uk/</loc>'));
     assert.ok(xml.includes('<loc>https://yurii-hunter.github.io/alias-content/printable/</loc>'));
+    assert.ok(xml.includes('<loc>https://yurii-hunter.github.io/alias-content/</loc>'));
+  });
+
+  it('tags the home page App Store link with its own campaign', () => {
+    assert.match(appStoreUrl('en', 'site-home'), /ct=site-home&/);
+  });
+
+  it('links the home page to every printable language', async () => {
+    const { strings } = parseStrings(await readFile('printable/strings.csv', 'utf8'));
+    const html = homeHtml(strings, { badge: true });
+    for (const l of Object.keys(strings)) {
+      assert.ok(html.includes(`href="printable/${l}/"`), l);
+      assert.ok(html.includes(`hreflang="${l}"`), l);
+    }
+    assert.ok(html.includes('<link rel="canonical" href="https://yurii-hunter.github.io/alias-content/">'));
+    assert.ok(html.includes('ct=site-home'));
+    assert.ok(html.includes('href="support/"') && html.includes('href="privacy/"'));
   });
 });
